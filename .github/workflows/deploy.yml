@@ -1,0 +1,113 @@
+# Made by cPanel Auto Deploy. Every push to main puts the project on the server.
+name: Deploy to cPanel
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  APP_TYPE: "laravel"
+  SITE_URL: "https://upload.lk/Sara-Lanka-Backend"
+  FTP_DIR: "public_html/Sara-Lanka-Backend"
+  FRONTEND_URL: "https://upload.lk/Sara-Lanka-frontend"
+  RUN_MIGRATIONS: "true"
+  PHP_MIN: "8.2"
+  PHP_DEFAULT: "8.3"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Connect to the server
+        id: server
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_DATABASE: ${{ secrets.DB_DATABASE }}
+          DB_USERNAME: ${{ secrets.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          APP_ENV_FILE: ${{ secrets.APP_ENV_FILE }}
+        run: bash .github/deploy/deploy.sh connect
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install packages
+        run: bash .github/deploy/deploy.sh run bash .github/deploy/deploy.sh packages
+
+      - name: Build
+        env:
+          BUILD_COMMAND: "npm run build"
+        run: bash .github/deploy/deploy.sh run bash .github/deploy/deploy.sh build
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ steps.server.outputs.php }}
+          coverage: none
+          tools: composer:v2
+
+      - name: Remember PHP packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/composer/files
+          key: composer-${{ hashFiles('composer.lock', 'composer.json') }}
+          restore-keys: composer-
+
+      - name: Install PHP packages
+        run: bash .github/deploy/deploy.sh run composer install --no-dev --no-scripts --no-interaction --no-progress --prefer-dist --optimize-autoloader --ignore-platform-req=ext-*
+
+      - name: Make the package
+        run: bash .github/deploy/deploy.sh package
+
+      - name: Upload to the server
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: bash .github/deploy/deploy.sh upload
+
+      - name: Install on the server
+        if: steps.server.outputs.blocked != 'true'
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: bash .github/deploy/deploy.sh install
+
+      - name: Finish from the browser
+        if: steps.server.outputs.blocked == 'true'
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: bash .github/deploy/deploy.sh browser
+
+      - name: Check the website
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: bash .github/deploy/deploy.sh check
+
+      - name: Clean up
+        if: always()
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: bash .github/deploy/deploy.sh clean
