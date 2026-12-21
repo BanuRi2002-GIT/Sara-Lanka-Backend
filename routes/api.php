@@ -13,7 +13,7 @@ use App\Http\Controllers\CustomersLoanController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\SalesEntryController;
-use App\Http\Controllers\CommissionController;
+use App\Http\Controllers\SupplierCommissionController;
 use App\Http\Controllers\TtsController;
 use App\Models\Setting;
 
@@ -24,9 +24,6 @@ use App\Models\Setting;
 // AUTH
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
-
-// PUBLIC COMMISSION ITEM OPTIONS
-Route::get('/items/options', [CommissionController::class, 'getItemOptions']);
 
 
 // ----------------------------------------------------------------------
@@ -46,8 +43,6 @@ Route::middleware('auth:sanctum')->group(function () {
     //new supplier dashboarrd routes
     Route::get('/suppliers/all-codes', [SupplierLoanController::class, 'getAllCodes']);
     Route::get('/suppliers/full-report', [SupplierLoanController::class, 'getFarmerFullReport']);
-    //Kuliya Report
-    Route::get('/sales/todays-kuliya', [SalesEntryController::class, 'getTodaysKuliya']);
     //fetching sales to table bellow
     Route::get('/sales/all-sales-data', [SalesEntryController::class, 'getAllSales2']);
 
@@ -140,6 +135,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // SALES
     Route::get('/sales', [SalesEntryController::class, 'index']);
     Route::post('/sales', [SalesEntryController::class, 'store']);
+    Route::post('/sales/bulk-store', [SalesEntryController::class, 'bulkStore']);
     Route::put('/sales/{sale}', [SalesEntryController::class, 'update']);
     Route::delete('/sales/{sale}', [SalesEntryController::class, 'destroy']);
     Route::post('/sales/mark-printed', [SalesEntryController::class, 'markAsPrinted']);
@@ -151,8 +147,11 @@ Route::middleware('auth:sanctum')->group(function () {
     // CUSTOMER LOAN FETCH
     Route::post('/get-loan-amount', [SalesEntryController::class, 'getLoanAmount']);
 
-    // COMMISSIONS (CRUD)
-    Route::resource('commissions', CommissionController::class)->except(['create', 'edit']);
+    // SUPPLIER COMMISSIONS
+    Route::get('/supplier-commissions', [SupplierCommissionController::class, 'index']);
+    Route::post('/supplier-commissions', [SupplierCommissionController::class, 'store']);
+    Route::put('/supplier-commissions/{commission}', [SupplierCommissionController::class, 'update']);
+    Route::delete('/supplier-commissions/{commission}', [SupplierCommissionController::class, 'destroy']);
 
     //suplier bill number
     Route::get('/generate-f-series-bill', [SupplierController::class, 'generateFSeriesBill']);
@@ -252,6 +251,4 @@ Route::post('/suppliers/delete-loan-record', [SupplierLoanController::class, 'de
 //bulk update in sales entry page
 Route::post('/sales/bulk-update-customer', [SalesEntryController::class, 'bulkUpdateCustomer']);
 Route::post('/sales/bulk-update-supplier', [SalesEntryController::class, 'bulkUpdateSupplier']);
-//kuliya private function
-Route::post('/sales/calculate-kuliya', [SalesEntryController::class, 'calculateKuliyaApi']);
 

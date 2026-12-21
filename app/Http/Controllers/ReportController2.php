@@ -101,7 +101,6 @@ class ReportController2 extends Controller
 
         // 💰 Commission profit: what customers paid minus what farmers get, over all records
         $commissionProfit = (float)$salesTotal - (float)$supplierTotalCost;
-        $kuliyaTotal = (float)Sale::sum('Kuliya');
 
         // 💰 Profit Calculation
         $sales = Sale::all();
@@ -195,7 +194,6 @@ class ReportController2 extends Controller
                 'salesTotal' => (float)$salesTotal,
                 'supplierTotalCost' => (float)$supplierTotalCost, // NEW: Add this to response
                 'commissionProfit' => $commissionProfit,
-                'kuliyaTotal' => $kuliyaTotal,
                 'loanRows' => $loanRows,
                 'totalProfit' => $totalProfit,
                 'profitDetails' => $profitDetails,

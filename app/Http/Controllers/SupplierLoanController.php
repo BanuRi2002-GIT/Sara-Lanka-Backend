@@ -16,7 +16,7 @@ class SupplierLoanController extends Controller
      */
 public function store(Request $request): JsonResponse
 {
-    Log::info('SupplierLoan store endpoint hit', ['request_data' => $request->all()]);
+
 
     $validated = $request->validate([
         'code' => 'required|string',
@@ -213,10 +213,7 @@ public function store(Request $request): JsonResponse
      */
     public function update(Request $request, $id): JsonResponse
     {
-        Log::info('SupplierLoan update endpoint hit', [
-            'id' => $id,
-            'request_data' => $request->all()
-        ]);
+
 
         $validated = $request->validate([
             'loan_amount' => 'sometimes|numeric|min:0',
@@ -283,7 +280,7 @@ public function findLoan(Request $request)
 }
 public function getSupplierBillStatusSummary2()
 {
-    \Log::info("Supplier loan summary called");
+
 
     $printedBills = Sale::select('supplier_code', 'supplier_bill_no')
     ->where('supplier_bill_printed', 'Y')
@@ -295,7 +292,7 @@ public function getSupplierBillStatusSummary2()
     ->groupBy('supplier_code', 'supplier_bill_no')
     ->get();
 
-    \Log::info($printedBills);
+
 
     return response()->json([
         'printed' => $printedBills,

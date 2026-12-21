@@ -69,8 +69,7 @@ class SupplierController extends Controller
     {
         app()->terminating(function () use ($send, $context) {
             try {
-                $result = $send();
-                \Log::info('Supplier bill SMS sent after response', $context + ['result' => $result]);
+                $send();
             } catch (\Throwable $e) {
                 \Log::error('Supplier bill SMS failed', $context + ['error' => $e->getMessage()]);
             }
@@ -204,12 +203,6 @@ class SupplierController extends Controller
 }
   public function getSupplierDetails($supplierCode)
 {
-    Log::info('getSupplierDetails METHOD TRIGGERED', [
-        'supplierCode' => $supplierCode,
-        'route' => request()->path(),
-        'method' => request()->method(),
-        'user_id' => auth()->id(),
-    ]);
 
     try {
         $details = Sale::select(
@@ -238,9 +231,6 @@ class SupplierController extends Controller
         ->where('supplier_code', $supplierCode)
         ->get();
 
-        Log::info('getSupplierDetails QUERY SUCCESS', [
-            'records' => $details->count()
-        ]);
 
         return response()->json($details);
 
@@ -318,10 +308,6 @@ public function generateFSeriesBill(): JsonResponse
     }
    public function marksuppliers(Request $request)
 {
-    \Log::info('marksuppliers endpoint hit', [
-        'request_data' => $request->all(),
-        'headers' => $request->headers->all()
-    ]);
     
     $validated = $request->validate([
         'transaction_ids' => 'required|array',
@@ -330,7 +316,6 @@ public function generateFSeriesBill(): JsonResponse
         'supplier_code'  => 'required|string'
     ]);
 
-    \Log::info('Validation passed', ['validated' => $validated]);
 
     $ids = $validated['transaction_ids'];
 
@@ -340,7 +325,6 @@ public function generateFSeriesBill(): JsonResponse
 
     try {
         DB::beginTransaction();
-        \Log::info('Transaction started', ['ids' => $ids]);
 
         // 1. Generate Bill Number
         $counter = SupplierBillNumber::where('id', 1)->lockForUpdate()->first();
@@ -352,11 +336,9 @@ public function generateFSeriesBill(): JsonResponse
         $billNumber = $counter->last_number + 1;
         $finalBillNo = $counter->prefix . $billNumber;
         $counter->increment('last_number');
-        \Log::info('Bill number generated', ['bill_no' => $finalBillNo]);
 
         // 2. Snapshot current data for the public link
         $salesRecords = $this->dropGramsFromWeights(Sale::whereIn('id', $ids)->get());
-        \Log::info('Sales records fetched', ['count' => $salesRecords->count()]);
 
         // Remember the state before printing so a cancelled print can be undone
         $previousState = Sale::whereIn('id', $ids)
@@ -372,7 +354,6 @@ public function generateFSeriesBill(): JsonResponse
             'supplier_bill_no' => $finalBillNo,
             'supplier_bill_printed' => 'Y',
         ]);
-        \Log::info('Records updated', ['updated_count' => $updated]);
 
         // 4. Create Public Link Token
         $token = Str::random(40);
@@ -384,10 +365,8 @@ public function generateFSeriesBill(): JsonResponse
             'supplier_code' => $validated['supplier_code'],
             'created_at'    => now(),
         ]);
-        \Log::info('Public link created', ['token' => $token]);
 
         DB::commit();
-        \Log::info('Transaction committed');
 
         if ($deferSms) {
             // Kept for 1 hour: enough for the print dialog + the "did it print?" answer
@@ -524,16 +503,6 @@ private function sendTextLKSMS($data, $billNo, $records, $token)
     $recipient = preg_replace('/[^0-9]/', '', $data['telephone_no']);
     
     // Log the SMS attempt for debugging
-    \Log::info('Attempting to send SMS', [
-        'bill_no' => $billNo,
-        'recipient' => $recipient,
-        'advance_amount' => $data['advance_amount'],
-        'total' => $total,
-        'net' => $net,
-        'message' => $message,
-        'api_key_present' => !empty(env('TEXTLK_SMS_API_KEY')),
-        'sender_id' => env('TEXTLK_SMS_SENDER_ID')
-    ]);
 
     // 6. Execute Text.lk API Call
     try {
@@ -547,10 +516,12 @@ private function sendTextLKSMS($data, $billNo, $records, $token)
             'message'   => $message,
         ]);
         
-        \Log::info('Text.lk API Response', [
-            'status' => $response->status(),
-            'body' => $response->json()
-        ]);
+        if (!$response->successful() || $response->json('status') === 'error') {
+            \Log::error('Text.lk API refused the SMS', [
+                'status' => $response->status(),
+                'body' => $response->json()
+            ]);
+        }
         
         return $response;
     } catch (\Exception $e) {
@@ -778,10 +749,6 @@ public function updatePhone(Request $request) {
 }
 public function resendSupplierSMS(Request $request)
 {
-    \Log::info('resendSupplierSMS endpoint hit', [
-        'request_data' => $request->all(),
-        'headers' => $request->headers->all()
-    ]);
     
     $validated = $request->validate([
         'bill_no' => 'required|string',
@@ -800,10 +767,6 @@ public function resendSupplierSMS(Request $request)
             return response()->json(['error' => 'No records found'], 404);
         }
 
-        \Log::info('Sales records fetched for reprint', [
-            'count' => $salesRecords->count(),
-            'bill_no' => $validated['bill_no']
-        ]);
 
         // Check if there's an existing token for this bill
         $existingLink = DB::table('supplier_bill_links')
@@ -823,10 +786,6 @@ public function resendSupplierSMS(Request $request)
                 ]);
             
             $token = $existingLink->token;
-            \Log::info('Updated existing bill link with current data', [
-                'bill_no' => $validated['bill_no'],
-                'token' => $token
-            ]);
         } else {
             // Create new link if doesn't exist
             $token = $this->createNewBillLink($validated, $salesRecords);
@@ -922,14 +881,6 @@ private function sendReprintSMS($data, $records, $token)
     // Clean the phone number
     $recipient = preg_replace('/[^0-9]/', '', $data['telephone_no']);
     
-    \Log::info('Attempting to send reprint SMS with updated data', [
-        'bill_no' => $data['bill_no'],
-        'recipient' => $recipient,
-        'advance_amount' => $data['advance_amount'],
-        'total' => $total,
-        'net' => $net,
-        'is_reprint' => $data['is_reprint'] ?? false
-    ]);
 
     // Execute Text.lk API Call
     try {
@@ -943,10 +894,12 @@ private function sendReprintSMS($data, $records, $token)
             'message' => $message,
         ]);
         
-        \Log::info('Text.lk API Response for reprint', [
-            'status' => $response->status(),
-            'body' => $response->json()
-        ]);
+        if (!$response->successful() || $response->json('status') === 'error') {
+            \Log::error('Text.lk API refused the SMS for reprint', [
+                'status' => $response->status(),
+                'body' => $response->json()
+            ]);
+        }
         
         return $response;
     } catch (\Exception $e) {
@@ -986,8 +939,8 @@ public function bulkUpdateSupplier(Request $request)
         $updatedCount = Sale::whereIn('id', $validated['transaction_ids'])
             ->update($updateData);
 
-        // A mass update skips model events, so re-apply the commission rules
-        // (a new supplier can fall under a different rule).
+        // A mass update skips model events, so re-apply the commission
+        // (each supplier has its own).
         if (isset($updateData['supplier_code'])) {
             Sale::recalculateCommissionFor($validated['transaction_ids']);
         }

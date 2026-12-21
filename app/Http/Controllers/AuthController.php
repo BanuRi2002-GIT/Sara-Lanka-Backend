@@ -15,9 +15,13 @@ class AuthController extends Controller
         $request->validate([
             'name'     => 'required|string|max:255',
             'user_id'  => 'required|string|max:255|unique:users,user_id',
+            'email'    => 'nullable|email|max:191|unique:users,email',
             'password' => 'required|string|min:6|confirmed', // expects password_confirmation
             'password2' => 'required|string|min:6|confirmed', // second password, expects password2_confirmation
             'role'     => 'nullable|string',
+        ], [
+            'user_id.unique' => 'This User ID is already taken. Please choose another one.',
+            'email.unique'   => 'An account with this email already exists. Please sign in instead.',
         ]);
 
         $user = User::create([

@@ -178,7 +178,6 @@ class GrnEntryController extends Controller
    
     public function store2(Request $request)
     {
-        Log::info('store2 method triggered. Request data:', $request->all());
 
         try {
             $validated = $request->validate([
@@ -187,7 +186,6 @@ class GrnEntryController extends Controller
                 'weight' => 'nullable|numeric',
                 'per_kg_price' => 'nullable|numeric',
             ]);
-            Log::info('Validation passed.');
 
             // Find GRN entry
             $grn = GrnEntry::where('code', $request->code)->first();
@@ -195,12 +193,6 @@ class GrnEntryController extends Controller
                 Log::warning('GRN entry not found for code: ' . $request->code);
                 return response()->json(['success' => false, 'message' => 'GRN entry not found.'], 404);
             }
-            Log::info('Found GRN entry:', $grn->toArray());
-
-            // Save old values
-            $oldPacks = $grn->packs;
-            $oldWeight = $grn->weight;
-            Log::info("Old values - Packs: {$oldPacks}, Weight: {$oldWeight}");
 
             // Update GRN entry
             $grn->packs += (float)$request->packs;
@@ -210,9 +202,7 @@ class GrnEntryController extends Controller
             $grn->PerKGPrice = (float)$request->per_kg_price;
             $grn->SalesKGPrice = (float)$request->per_kg_price;
 
-            if ($grn->save()) {
-                Log::info('GRN entry updated successfully.', $grn->toArray());
-            } else {
+            if (!$grn->save()) {
                 Log::error('GRN entry save failed.');
                 return response()->json(['success' => false, 'message' => 'Failed to update GRN entry.'], 500);
             }
@@ -220,7 +210,6 @@ class GrnEntryController extends Controller
             // Fetch date from setting
             $settingDate = Setting::value('value');
             $formattedDate = \Carbon\Carbon::parse($settingDate)->format('Y-m-d');
-            Log::info("Using Setting date: {$formattedDate}");
 
             // Insert backup record
             try {
@@ -236,15 +225,8 @@ class GrnEntryController extends Controller
                     'grn_no' => $grn->grn_no,
                     'type' => 'added',
                 ]);
-                Log::info('Backup record inserted successfully.', $backup->toArray());
             } catch (QueryException $e) {
                 Log::error('Failed to insert backup record into GrnEntry2: ' . $e->getMessage());
-            }
-
-            // Call updateGrnRemainingStock if old values were 0
-            if ($oldPacks == 0 && $oldWeight == 0) {
-                Log::info('Old packs & weight were 0, calling updateGrnRemainingStock.');
-             
             }
 
             // Return JSON for React
@@ -333,8 +315,6 @@ class GrnEntryController extends Controller
 }
     public function getLatestEntries(Request $request)
     {
-        // <-- ADD THIS LOG
-        Log::info('--- getLatestEntries: Function was called. ---');
 
         try {
             // Get all GRN entries with latest data, ordered by date
@@ -357,8 +337,6 @@ class GrnEntryController extends Controller
                     ];
                 });
 
-            // <-- ADD THIS LOG
-            Log::info('getLatestEntries: Query successful. Found ' . $entries->count() . ' entries.');
 
             return response()->json([
                 'success' => true,
