@@ -86,7 +86,9 @@ class SupplierController extends Controller
 {
     $data = $request->validate([
         'code'         => 'required|unique:suppliers',
+        'short_name'   => 'nullable|string|max:191',
         'name'         => 'required|string',
+        'short_letter' => 'nullable|string|max:10',
         'dob'          => 'required|date', // Added validation for DOB
         'address'      => 'required|string',
          'telephone_no' => 'required|string|max:20',
@@ -112,6 +114,9 @@ class SupplierController extends Controller
 
     // Ensure code is uppercase
     $data['code'] = strtoupper($data['code']);
+    if (isset($data['short_letter'])) {
+        $data['short_letter'] = strtoupper(trim($data['short_letter']));
+    }
     
     // This will now include 'dob' in the creation process
     $supplier = Supplier::create($data);
@@ -129,9 +134,12 @@ class SupplierController extends Controller
 {
     $data = $request->validate([
         'code'         => 'required|unique:suppliers,code,' . $supplier->id,
+        'short_name'   => 'nullable|string|max:191',
         'name'         => 'required|string',
+        'short_letter' => 'nullable|string|max:10',
         'dob'          => 'required|date', // Added DOB validation
         'address'      => 'required|string',
+        'telephone_no' => 'nullable|string|max:20',
         'profile_pic'  => 'nullable|file|mimes:jpg,jpeg,png|max:2048',
         'nic_front'    => 'nullable|file|mimes:jpg,jpeg,png|max:2048',
         'nic_back'     => 'nullable|file|mimes:jpg,jpeg,png|max:2048',
@@ -153,6 +161,9 @@ class SupplierController extends Controller
 
     // Ensure code is always uppercase
     $data['code'] = strtoupper($data['code']);
+    if (isset($data['short_letter'])) {
+        $data['short_letter'] = strtoupper(trim($data['short_letter']));
+    }
     
     // Update the supplier record
     $supplier->update($data);
@@ -172,6 +183,8 @@ class SupplierController extends Controller
     {
         $suppliers = Supplier::where('code', 'LIKE', $query . '%')
                     ->orWhere('name', 'LIKE', $query . '%')
+                    ->orWhere('short_name', 'LIKE', $query . '%')
+                    ->orWhere('short_letter', 'LIKE', $query . '%')
                     ->orWhere('address', 'LIKE', '%' . $query . '%')
                     ->get();
         
