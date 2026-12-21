@@ -1,89 +1,113 @@
-name: Deploy backend to cPanel
+# Made by cPanel Auto Deploy. Every push to main puts the project on the server.
+name: Deploy to cPanel
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
-  group: deploy-backend
+  group: deploy
   cancel-in-progress: false
 
 env:
-  REMOTE_DIR: shantha_backend
-  DEPLOY_URL: https://goviraju.lk/shantha_backend/_deploy.php
+  APP_TYPE: "laravel"
+  SITE_URL: "https://upload.lk/Sara-Lanka-Backend"
+  FTP_DIR: "public_html/Sara-Lanka-Backend"
+  FRONTEND_URL: "https://upload.lk/Sara-Lanka-frontend"
+  RUN_MIGRATIONS: "true"
+  PHP_MIN: "8.2"
+  PHP_DEFAULT: "8.3"
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 25
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - name: Get the code
+        uses: actions/checkout@v7
 
-      - name: Set up PHP
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.3'
-          extensions: mbstring, pdo, pdo_mysql, xml, curl, zip, gd, bcmath
-          tools: composer:v2
-          coverage: none
-
-      - name: Cache Composer downloads
-        uses: actions/cache@v4
-        with:
-          path: ~/.composer/cache/files
-          key: composer-${{ hashFiles('composer.lock') }}
-          restore-keys: composer-
-
-      - name: Install Composer dependencies (production)
-        run: composer install --no-dev --prefer-dist --no-interaction --no-progress --optimize-autoloader
-
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-
-      - name: Build frontend assets (Vite)
-        run: |
-          npm ci --no-audit --no-fund
-          npm run build
-
-      - name: Package release
-        run: |
-          zip -qr deploy.zip . \
-            -x '.git/*' '.github/*' 'node_modules/*' 'tests/*' \
-               '.env' '.env.*' '*.DS_Store' 'public/error_log' 'deploy.zip'
-          ls -lh deploy.zip
-
-      - name: Prepare deploy script
-        env:
-          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
-        run: sed "s|__DEPLOY_TOKEN__|${DEPLOY_TOKEN}|" .github/deploy/_deploy.php > _deploy.php
-
-      - name: Upload via FTP
+      - name: Connect to the server
+        id: server
         env:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
-        run: |
-          # Tolerate stray whitespace, ftp:// prefix or trailing slash in the secret
-          FTP_SERVER=$(printf '%s' "$FTP_SERVER" | tr -d '[:space:]' | sed -E 's#^[a-z]+://##; s#/+$##')
-          FTP_USERNAME=$(printf '%s' "$FTP_USERNAME" | tr -d '[:space:]')
-          if [ -z "$FTP_SERVER" ]; then
-            echo "::error::FTP_SERVER secret is empty"
-            exit 1
-          fi
-          for f in deploy.zip _deploy.php; do
-            curl --fail --silent --show-error --ssl-reqd --ftp-create-dirs \
-              --user "${FTP_USERNAME}:${FTP_PASSWORD}" \
-              -T "$f" "ftp://${FTP_SERVER}/${REMOTE_DIR}/$f"
-          done
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_DATABASE: ${{ secrets.DB_DATABASE }}
+          DB_USERNAME: ${{ secrets.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          APP_ENV_FILE: ${{ secrets.APP_ENV_FILE }}
+        run: bash .github/deploy/deploy.sh connect
 
-      - name: Extract and run migrations on server
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install packages
+        run: bash .github/deploy/deploy.sh run bash .github/deploy/deploy.sh packages
+
+      - name: Build
         env:
-          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
-        run: |
-          curl --fail-with-body --silent --show-error --max-time 600 \
-            -X POST -H "X-Deploy-Token: ${DEPLOY_TOKEN}" "${DEPLOY_URL}"
+          BUILD_COMMAND: "npm run build"
+        run: bash .github/deploy/deploy.sh run bash .github/deploy/deploy.sh build
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ steps.server.outputs.php }}
+          coverage: none
+          tools: composer:v2
+
+      - name: Remember PHP packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/composer/files
+          key: composer-${{ hashFiles('composer.lock', 'composer.json') }}
+          restore-keys: composer-
+
+      - name: Install PHP packages
+        run: bash .github/deploy/deploy.sh run composer install --no-dev --no-scripts --no-interaction --no-progress --prefer-dist --optimize-autoloader --ignore-platform-req=ext-*
+
+      - name: Make the package
+        run: bash .github/deploy/deploy.sh package
+
+      - name: Upload to the server
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: bash .github/deploy/deploy.sh upload
+
+      - name: Install on the server
+        if: steps.server.outputs.blocked != 'true'
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: bash .github/deploy/deploy.sh install
+
+      - name: Finish from the browser
+        if: steps.server.outputs.blocked == 'true'
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: bash .github/deploy/deploy.sh browser
+
+      - name: Check the website
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: bash .github/deploy/deploy.sh check
+
+      - name: Clean up
+        if: always()
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: bash .github/deploy/deploy.sh clean
