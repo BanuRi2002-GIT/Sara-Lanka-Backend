@@ -713,8 +713,9 @@ class SalesEntryController extends Controller
             return;
         }
 
-        if (empty(env('TEXTLK_API_KEY'))) {
-            Log::warning("Text.lk API key not set in .env, customer bill SMS not sent", ['bill_no' => $billNoToUse]);
+        // text.lk details from the SMS settings screen (or, until saved there, .env)
+        if (app(\App\Services\LoanSmsService::class)->apiKey() === '') {
+            Log::warning("Text.lk API key not set (SMS settings or .env), customer bill SMS not sent", ['bill_no' => $billNoToUse]);
             return;
         }
 
@@ -769,8 +770,8 @@ class SalesEntryController extends Controller
                 $sent = (new TextLKSMSMessage())
                     ->recipient($to)
                     ->message($message)
-                    ->senderId(env('TEXTLK_SENDER_ID', 'TextLKDemo'))
-                    ->apiKey(env('TEXTLK_API_KEY'))
+                    ->senderId(app(\App\Services\LoanSmsService::class)->senderId() ?: 'TextLKDemo')
+                    ->apiKey(app(\App\Services\LoanSmsService::class)->apiKey())
                     ->send();
 
                 if (!$sent) {

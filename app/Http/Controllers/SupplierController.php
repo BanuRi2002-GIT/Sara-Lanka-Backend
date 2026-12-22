@@ -58,7 +58,9 @@ class SupplierController extends Controller
      */
     private function smsCredentialsConfigured(): bool
     {
-        return !empty(env('TEXTLK_SMS_API_KEY')) && !empty(env('TEXTLK_SMS_SENDER_ID'));
+        // text.lk details from the SMS settings screen (or, until saved there, .env)
+        $sms = app(\App\Services\LoanSmsService::class);
+        return $sms->apiKey() !== '' && $sms->senderId() !== '';
     }
 
     /**
@@ -520,11 +522,11 @@ private function sendTextLKSMS($data, $billNo, $records, $token)
     // 6. Execute Text.lk API Call
     try {
         $response = \Illuminate\Support\Facades\Http::withHeaders([
-            'Authorization' => 'Bearer ' . env('TEXTLK_SMS_API_KEY'),
+            'Authorization' => 'Bearer ' . app(\App\Services\LoanSmsService::class)->apiKey(),
             'Accept'        => 'application/json',
         ])->post('https://app.text.lk/api/v3/sms/send', [
             'recipient' => $recipient,
-            'sender_id' => env('TEXTLK_SMS_SENDER_ID'),
+            'sender_id' => app(\App\Services\LoanSmsService::class)->senderId(),
             'type'      => 'plain',
             'message'   => $message,
         ]);
@@ -898,11 +900,11 @@ private function sendReprintSMS($data, $records, $token)
     // Execute Text.lk API Call
     try {
         $response = \Illuminate\Support\Facades\Http::withHeaders([
-            'Authorization' => 'Bearer ' . env('TEXTLK_SMS_API_KEY'),
+            'Authorization' => 'Bearer ' . app(\App\Services\LoanSmsService::class)->apiKey(),
             'Accept' => 'application/json',
         ])->post('https://app.text.lk/api/v3/sms/send', [
             'recipient' => $recipient,
-            'sender_id' => env('TEXTLK_SMS_SENDER_ID'),
+            'sender_id' => app(\App\Services\LoanSmsService::class)->senderId(),
             'type' => 'plain',
             'message' => $message,
         ]);
