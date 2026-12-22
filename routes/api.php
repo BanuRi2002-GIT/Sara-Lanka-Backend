@@ -134,6 +134,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // SALES
     Route::get('/sales', [SalesEntryController::class, 'index']);
+    Route::get('/sales/version', [SalesEntryController::class, 'version']);
     Route::post('/sales', [SalesEntryController::class, 'store']);
     Route::post('/sales/bulk-store', [SalesEntryController::class, 'bulkStore']);
     Route::put('/sales/{sale}', [SalesEntryController::class, 'update']);

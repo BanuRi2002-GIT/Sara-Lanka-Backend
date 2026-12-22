@@ -56,6 +56,30 @@ class SalesEntryController extends Controller
         'bill_printed' => 'nullable|string|in:N,Y',
     ];
 
+    /**
+     * A short fingerprint of the sales list that index() returns. The billing screen asks for it
+     * every few seconds and downloads the full list only when it changed, so both sidebars follow
+     * other computers almost at once without sending the whole list again and again.
+     */
+    public function version(Request $request): JsonResponse
+    {
+        $currentUser = auth()->user();
+        if (!$currentUser) {
+            return response()->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $query = Sale::query();
+        if ($currentUser->role === 'User') {
+            $query->where('UniqueCode', $currentUser->user_id);
+        }
+
+        // Any change to a line (also one made without touching updated_at) changes the checksum
+        $row = $query->selectRaw("COUNT(*) AS c, MAX(id) AS m, MAX(updated_at) AS u, SUM(CRC32(CONCAT_WS('|', id, customer_code, supplier_code, item_code, weight, price_per_kg, packs, total, bill_printed, bill_no, given_amount, Processed, updated_at))) AS s")
+            ->first();
+
+        return response()->json(['version' => md5(json_encode($row))]);
+    }
+
     public function index(Request $request): JsonResponse
     {
         try {
