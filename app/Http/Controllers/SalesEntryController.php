@@ -130,7 +130,7 @@ class SalesEntryController extends Controller
         $itemsWithPackCost = Item::select('no', 'pack_due')->get();
         $itemPackCosts = [];
         foreach ($itemsWithPackCost as $item) {
-            $itemPackCosts[$item->no] = $item->pack_due;
+            $itemPackCosts[$item->no] = 0; // කුලිය no longer charged
         }
 
         // Fetch ALL sales records to display
@@ -406,8 +406,8 @@ class SalesEntryController extends Controller
         // ---------- COMMISSION & PROFIT ----------
         $commissionAmount = SupplierCommission::amountFor($validated['supplier_code'], $pricePerKg);
 
-        $customerPackCost = $item->pack_cost ?? 0;
-        $customerPackLabour = $item->pack_due ?? 0;
+        $customerPackCost = 0; // pack cost (මල්ලක අගය) is no longer charged
+        $customerPackLabour = 0; // pack labour (කුලිය) is no longer charged
 
         $supplierPricePerKg = abs($pricePerKg - $commissionAmount);
 
@@ -425,7 +425,7 @@ class SalesEntryController extends Controller
             'item_name' => $validated['item_name'],
             'weight' => $incomingNetWeight,
             'price_per_kg' => $pricePerKg,
-            'pack_due' => $validated['pack_due'] ?? 0,
+            'pack_due' => 0,
             'total' => $recalculatedIncomingTotal,
             'packs' => $numPacks,
             'CustomerPackCost' => $customerPackCost,
@@ -724,7 +724,7 @@ class SalesEntryController extends Controller
 
         // ✅ Bill Final Total (total + CustomerPackCost)
         $billFinalTotal = $itemsForSummary->sum(function ($item) {
-            return (float) $item->total + (float) $item->CustomerPackCost;
+            return (float) $item->weight * (float) $item->price_per_kg;
         });
 
         // ✅ Group summary
@@ -834,7 +834,7 @@ class SalesEntryController extends Controller
                 throw new \Exception('Item not found for calculation.');
             }
 
-            $newBagPrice = (float) ($item->pack_cost ?? 0);
+            $newBagPrice = 0.0; // pack cost / කුලිය are no longer charged
 
             // --- 3. Commission of the supplier ---
             $commissionAmount = SupplierCommission::amountFor(
@@ -1279,7 +1279,7 @@ class SalesEntryController extends Controller
         // Add pack_due
         $summarizedSales = $summarizedSales->map(function ($sale) {
             $item = \App\Models\Item::where('no', $sale->item_code)->first();
-            $sale->pack_due = $item ? $item->pack_due : 0;
+            $sale->pack_due = 0;
             return $sale;
         });
 

@@ -18,13 +18,17 @@ class ItemController extends Controller
         $request->validate([
             'no'             => 'required',
             'type'           => 'required',
-            'pack_cost'      => 'required|numeric',
-            'pack_due'       => 'required|numeric',
-            'bag_real_price' => 'required|numeric', // Added validation
+            'pack_cost'      => 'nullable|numeric',
+            'pack_due'       => 'nullable|numeric',
+            'bag_real_price' => 'nullable|numeric',
         ]);
 
         $data = $request->all();
         $data['no'] = strtoupper($data['no']);
+        // pack cost (මල්ලක අගය) and කුලිය are no longer used
+        $data['pack_cost'] = 0;
+        $data['pack_due'] = 0;
+        $data['bag_real_price'] = $data['bag_real_price'] ?? 0;
 
         $item = Item::create($data);
 
@@ -44,13 +48,17 @@ class ItemController extends Controller
         $request->validate([
             'no'             => 'required',
             'type'           => 'required',
-            'pack_cost'      => 'required|numeric',
-            'pack_due'       => 'required|numeric',
-            'bag_real_price' => 'required|numeric', // Added validation
+            'pack_cost'      => 'nullable|numeric',
+            'pack_due'       => 'nullable|numeric',
+            'bag_real_price' => 'nullable|numeric',
         ]);
 
         $data = $request->all();
         $data['no'] = strtoupper($data['no']);
+        // pack cost (මල්ලක අගය) and කුලිය are no longer used
+        $data['pack_cost'] = 0;
+        $data['pack_due'] = 0;
+        $data['bag_real_price'] = $data['bag_real_price'] ?? 0;
 
         $item->update($data);
 

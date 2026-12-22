@@ -138,7 +138,7 @@ class ReportController extends Controller
     // UPDATED: Fetching pack_cost instead of pack_due
     $sales = $sales->map(function ($sale) {
         $item = Item::where('no', $sale->item_code)->first();
-        $sale->pack_cost = $item ? $item->pack_cost : 0; 
+        $sale->pack_cost = 0; // pack cost is no longer charged
         return $sale;
     });
 
