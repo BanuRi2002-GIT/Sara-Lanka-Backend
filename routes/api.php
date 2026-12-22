@@ -153,6 +153,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/supplier-commissions/{commission}', [SupplierCommissionController::class, 'update']);
     Route::delete('/supplier-commissions/{commission}', [SupplierCommissionController::class, 'destroy']);
 
+    // Loan SMS (text.lk) on the loans page
+    Route::get('/loan-sms/settings', [\App\Http\Controllers\LoanSmsController::class, 'getSettings']);
+    Route::post('/loan-sms/settings', [\App\Http\Controllers\LoanSmsController::class, 'saveSettings']);
+    Route::get('/loan-sms/balance', [\App\Http\Controllers\LoanSmsController::class, 'balance']);
+    Route::get('/loan-sms/status', [\App\Http\Controllers\LoanSmsController::class, 'status']);
+    Route::post('/loan-sms/monthly', [\App\Http\Controllers\LoanSmsController::class, 'sendMonthly']);
+
     //suplier bill number
     Route::get('/generate-f-series-bill', [SupplierController::class, 'generateFSeriesBill']);
     //supplier report

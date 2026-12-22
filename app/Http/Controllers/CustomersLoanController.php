@@ -16,6 +16,7 @@ use Mpdf\Config\FontVariables;
 use Maatwebsite\Excel\Facades\Excel;
 use App\Exports\LoanReportExport;
 use Illuminate\Http\JsonResponse; // Added import for JsonResponse
+use App\Services\LoanSmsService;
 
 class CustomersLoanController extends Controller
 {
@@ -58,20 +59,24 @@ class CustomersLoanController extends Controller
     /**
      * Helper to fetch loans for a specific date.
      */
-    private function fetchTodayLoans($date)
+    private function fetchTodayLoans($date, $endDate = null)
     {
-        // Start the query to fetch loans with related customers
+        // Loans for one day, or for a date range when $endDate is given
         $query = IncomeExpenses::with('customer')
-            ->whereDate('Date', $date)
             ->where('loan_type', '!=', 'returns');
+        if ($endDate) {
+            $query->whereDate('Date', '>=', $date)->whereDate('Date', '<=', $endDate);
+        } else {
+            $query->whereDate('Date', $date);
+        }
 
-        // Execute the query
-        $loans = $query->orderBy('created_at', 'desc')->get();
+        $loans = $query->orderBy('Date', 'desc')->orderBy('created_at', 'desc')->get();
 
         // Format loans for the frontend table
         return $loans->map(function ($loan) {
             return [
                 'id' => $loan->id, // Use IncomeExpenses ID for Edit/Delete
+                'date' => $loan->Date ? \Carbon\Carbon::parse($loan->Date)->toDateString() : null,
                 'customer_id' => $loan->customer_id,
                 'loan_type' => $loan->loan_type,
                 'description' => $loan->description,
@@ -101,11 +106,30 @@ class CustomersLoanController extends Controller
         // Fetch distinct codes from GrnEntry for the wasted dropdown
         $grnCodes = GrnEntry::distinct()->pluck('code');
 
+        // Monthly loan SMS: if the server cron did not send this month's yet, send it after this response
+        try {
+            $loanSms = app(LoanSmsService::class);
+            if ($loanSms->monthlyDue()) {
+                app()->terminating(fn () => $loanSms->runMonthly());
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('Monthly loan SMS check failed: ' . $e->getMessage());
+        }
+
         // Get the date from Setting model or use today as fallback
         $settingDate = Setting::value('value') ?? now()->toDateString();
 
-        // Fetch today's loans using the helper
-        $loans = $this->fetchTodayLoans($settingDate);
+        // Today's loans, or the loans in the chosen date range (start_date / end_date)
+        $start = $request->query('start_date');
+        $end = $request->query('end_date');
+        if ($start && $end && strtotime($start) && strtotime($end)) {
+            if ($start > $end) {
+                [$start, $end] = [$end, $start];
+            }
+            $loans = $this->fetchTodayLoans($start, $end);
+        } else {
+            $loans = $this->fetchTodayLoans($settingDate);
+        }
 
         return response()->json([
             'grnCodes' => $grnCodes,
@@ -135,6 +159,8 @@ class CustomersLoanController extends Controller
             'description' => 'nullable|string|max:255',
             'bill_no' => 'nullable|string|max:255',
             'cheque_no' => 'nullable|string|max:255',
+            'telephone_no' => 'nullable|string|max:30',
+            'send_sms' => 'nullable|boolean',
             'bank' => 'nullable|string|max:255',
             'cheque_date' => 'nullable|date',
             'wasted_code' => 'nullable|string',
@@ -268,8 +294,28 @@ class CustomersLoanController extends Controller
             $incomeExpense->save();
         }
 
+        // Loan given / settled: SMS to the customer or farmer (sent after the response)
+        $sms = null;
+        if (in_array($loanType, array_merge(LoanSmsService::CUSTOMER_TYPES, LoanSmsService::FARMER_TYPES), true)
+            && $request->boolean('send_sms', true)) {
+            try {
+                $smsService = app(LoanSmsService::class);
+                // A phone number typed on the loans page is saved for a customer / farmer that has none
+                $typedPhone = LoanSmsService::normalizePhone($validated['telephone_no'] ?? null);
+                if ($typedPhone && ($party = $smsService->partyOf($incomeExpense))) {
+                    [$model, , $currentPhone] = $party;
+                    if (!LoanSmsService::normalizePhone($currentPhone)) {
+                        $model->telephone_no = '0' . substr($typedPhone, 2);
+                        $model->save();
+                    }
+                }
+                $sms = $smsService->queueEntrySms($incomeExpense);
+            } catch (\Throwable $e) {
+                \Log::error('Loan SMS could not be queued: ' . $e->getMessage());
+            }
+        }
 
-       return response()->json([], 201);
+       return response()->json(['success' => true, 'sms' => $sms], 201);
     }
 
 
