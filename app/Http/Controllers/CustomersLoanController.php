@@ -177,6 +177,7 @@ class CustomersLoanController extends Controller
             'return_reason' => 'nullable|string|max:255',
             'due_date' => 'nullable|date',
             'category' => 'nullable|string|in:expense,other_payment,salary,income',
+            'create_customer' => 'nullable|boolean',
         ];
 
         $loanType = $request->input('loan_type');
@@ -246,6 +247,21 @@ class CustomersLoanController extends Controller
             $incomeExpense->save();
 
             return response()->json(['message' => 'Return record added successfully!'], 201);
+        }
+
+        // ආදායම/වියදම dashboard: a new customer code typed for a loan becomes a customer
+        // (with the typed phone), so the balance, the loan SMS and the monthly SMS work for it
+        if (in_array($loanType, ['old', 'today'], true) && $request->boolean('create_customer')
+            && empty($validated['customer_id'])) {
+            $newCode = strtoupper(trim($validated['customer_short_name'] ?? ''));
+            if ($newCode !== '' && !Customer::where('short_name', $newCode)->exists()) {
+                $newPhone = LoanSmsService::normalizePhone($validated['telephone_no'] ?? null);
+                Customer::create([
+                    'short_name' => $newCode,
+                    'name' => $newCode,
+                    'telephone_no' => $newPhone ? '0' . substr($newPhone, 2) : null,
+                ]);
+            }
         }
 
         // --- Resolve the customer (selected or typed-in name) ---
