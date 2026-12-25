@@ -463,59 +463,35 @@ class CustomersLoanController extends Controller
         return response()->json(['message' => 'Record deleted successfully!'], 200);
     }
 
-    public function getTotalLoanAmount($customerId): JsonResponse
+    /** Loan totals as JSON: total_amount is negative when the customer owes (old screens use that sign) */
+    private function loanTotalsJson(array $t): JsonResponse
     {
-        $totals = IncomeExpenses::where('customer_id', $customerId)
-            ->where(function ($q) {
-                $q->whereNull('status')
-                    ->orWhere('status', '!=', 'return');
-            })
-            ->selectRaw("
-                SUM(CASE WHEN loan_type = 'today' THEN amount ELSE 0 END) AS today_sum,
-                SUM(CASE WHEN loan_type = 'old' THEN amount ELSE 0 END) AS old_sum
-            ")
-            ->first();
-
-        // today_sum holds negative values (loans given), old_sum holds positive values (loans repaid)
-        $todaySum = (float) ($totals->today_sum ?? 0);
-        $oldSum = (float) ($totals->old_sum ?? 0);
-
-        $totalAmount = $todaySum + $oldSum; // Sum of expenses (negative) and income (positive)
-
         return response()->json([
-            'old_sum' => $oldSum,
-            'today_sum' => $todaySum,
-            'total_amount' => $totalAmount, // This should be negative if the customer owes money
+            'today_sum' => -$t['taken'],          // loans given (negative, as before)
+            'old_sum' => $t['paid'],              // paid back (positive)
+            'total_amount' => -$t['balance'],     // negative = owes
+            'loans_taken' => $t['taken'],
+            'loans_paid' => $t['paid'],
+            'balance' => $t['balance'],           // loans taken − paid back (positive = owes)
         ]);
     }
 
+    public function getTotalLoanAmount($customerId): JsonResponse
+    {
+        $customer = Customer::find($customerId);
+
+        return $this->loanTotalsJson(LoanSmsService::customerLoanTotals($customer, $customer->short_name ?? null));
+    }
+
     /**
-     * Running loan total for a typed-in customer name (no customer record).
-     * Same sign rules as getTotalLoanAmount: negative means the customer owes money.
+     * Loan totals for a typed customer code (with or without a customer record).
      */
     public function getTotalLoanAmountByName(Request $request): JsonResponse
     {
         $name = strtoupper(trim((string) $request->query('name', '')));
+        $customer = $name !== '' ? Customer::where('short_name', $name)->first() : null;
 
-        $totals = IncomeExpenses::where('customer_short_name', $name)
-            ->where(function ($q) {
-                $q->whereNull('status')
-                    ->orWhere('status', '!=', 'return');
-            })
-            ->selectRaw("
-                SUM(CASE WHEN loan_type = 'today' THEN amount ELSE 0 END) AS today_sum,
-                SUM(CASE WHEN loan_type = 'old' THEN amount ELSE 0 END) AS old_sum
-            ")
-            ->first();
-
-        $todaySum = (float) ($totals->today_sum ?? 0);
-        $oldSum = (float) ($totals->old_sum ?? 0);
-
-        return response()->json([
-            'old_sum' => $oldSum,
-            'today_sum' => $todaySum,
-            'total_amount' => $todaySum + $oldSum,
-        ]);
+        return $this->loanTotalsJson(LoanSmsService::customerLoanTotals($customer, $name));
     }
 
     /**

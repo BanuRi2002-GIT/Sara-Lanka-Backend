@@ -1185,27 +1185,13 @@ class SalesEntryController extends Controller
         // Validate the request to ensure a customer_short_name is present.
         $request->validate(['customer_short_name' => 'required|string']);
 
-        $customerShortName = $request->input('customer_short_name');
+        $code = strtoupper(trim((string) $request->input('customer_short_name')));
+        $customer = \App\Models\Customer::where('short_name', $code)->first();
 
-        // Sum of 'old' loan_type amounts
-        $oldSum = CustomersLoan::where('customer_short_name', $customerShortName)
-            ->where('loan_type', 'old')
-            ->sum('amount');
+        // Same rule as the loans page / ආදායම/වියදම / SMS: loans taken − paid back (positive = owes)
+        $t = \App\Services\LoanSmsService::customerLoanTotals($customer, $code);
 
-        // Sum of 'today' loan_type amounts
-        $todaySum = CustomersLoan::where('customer_short_name', $customerShortName)
-            ->where('loan_type', 'today')
-            ->sum('amount');
-
-        // Calculate total loan amount based on your logic
-        if ($todaySum == 0) {
-            $totalLoanAmount = $oldSum;
-        } else {
-            $totalLoanAmount = $todaySum - $oldSum;
-        }
-
-        // Return the sum as a JSON response.
-        return response()->json(['total_loan_amount' => $totalLoanAmount]);
+        return response()->json(['total_loan_amount' => $t['balance']]);
     }
 
 

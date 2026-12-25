@@ -173,13 +173,42 @@ class LoanSmsService
     /** What the customer owes on the loans page (positive = owes the shop) */
     public function customerBalance(Customer $c): float
     {
-        $total = IncomeExpenses::whereIn('loan_type', self::CUSTOMER_TYPES)
-            ->where(fn ($q) => $q->where('customer_id', $c->id)
-                ->orWhere(fn ($q2) => $q2->whereNull('customer_id')->where('customer_short_name', $c->short_name)))
-            ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'return'))
-            ->sum('amount');
+        return self::customerLoanTotals($c, $c->short_name)['balance'];
+    }
 
-        return round(-(float) $total, 2);   // today (loan) is negative, old (repaid) positive
+    /**
+     * A customer's loans, the one rule used everywhere (loans page, ආදායම/වියදම, billing, SMS):
+     *   balance = all loans taken (අලුත් ණය, 'today') − all amounts paid back (පෙර ණය ලැබීම, 'old')
+     * e.g. loan 5000, paid 2000 → balance 3000 (positive = the customer owes the shop).
+     * Lines saved with the customer record or only with its code both count.
+     */
+    public static function customerLoanTotals(?Customer $c, ?string $code): array
+    {
+        $code = strtoupper(trim((string) ($code ?? ($c->short_name ?? ''))));
+        if (!$c && $code === '') {
+            return ['taken' => 0.0, 'paid' => 0.0, 'balance' => 0.0];
+        }
+        $row = IncomeExpenses::whereIn('loan_type', self::CUSTOMER_TYPES)
+            ->where(function ($q) use ($c, $code) {
+                if ($c) {
+                    $q->where('customer_id', $c->id);
+                }
+                if ($code !== '') {
+                    $q->orWhere(fn ($q2) => $q2->where(fn ($q3) => $q3->whereNull('customer_id')->orWhere('customer_id', $c->id ?? 0))
+                        ->whereRaw('UPPER(TRIM(customer_short_name)) = ?', [$code]));
+                }
+            })
+            ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'return'))
+            ->selectRaw("
+                SUM(CASE WHEN loan_type = 'today' THEN ABS(amount) ELSE 0 END) AS taken,
+                SUM(CASE WHEN loan_type = 'old' THEN ABS(amount) ELSE 0 END) AS paid
+            ")
+            ->first();
+
+        $taken = round((float) ($row->taken ?? 0), 2);
+        $paid = round((float) ($row->paid ?? 0), 2);
+
+        return ['taken' => $taken, 'paid' => $paid, 'balance' => round($taken - $paid, 2)];
     }
 
     /** What the farmer owes on the loans page (positive = owes the shop) */
