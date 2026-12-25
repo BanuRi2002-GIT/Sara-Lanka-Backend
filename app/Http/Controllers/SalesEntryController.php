@@ -604,6 +604,7 @@ class SalesEntryController extends Controller
 
             // 5. ✅ SEND SMS VIA TEXT.LK
             $this->sendCustomerBillSms($smsContext);
+            \App\Services\ReportMailer::customerBillCopy($billNoToUse, (float) ($request->loan_amount ?? 0));
 
             return response()->json([
                 'status' => 'success',
@@ -636,6 +637,7 @@ class SalesEntryController extends Controller
         }
 
         $this->sendCustomerBillSms($pending['sms']);
+        \App\Services\ReportMailer::customerBillCopy($pending['bill_no']);
 
         return response()->json(['status' => 'success', 'bill_no' => $pending['bill_no']]);
     }
@@ -978,6 +980,11 @@ class SalesEntryController extends Controller
 
             DB::commit();
 
+            // Printed bill edited: email alert (Sinhala) with the old and the new line
+            if ($originalData['bill_printed'] === 'Y') {
+                \App\Services\ReportMailer::billAdjustment($originalData, $sale->fresh()->toArray());
+            }
+
             // --- 9. SEND DETAILED UPDATE NOTIFICATION SMS ---
             try {
                 $adminPhone = '94702758908';
@@ -1036,6 +1043,9 @@ class SalesEntryController extends Controller
 
                 Salesadjustment::create($adjustmentData + ['type' => 'original']);
                 Salesadjustment::create($adjustmentData + ['type' => 'deleted']);
+
+                // Printed bill line deleted: email alert (Sinhala)
+                \App\Services\ReportMailer::billAdjustment($sale->toArray(), null);
 
                 // --- B. Send Deleted Notification SMS ---
                 try {
@@ -1218,7 +1228,6 @@ class SalesEntryController extends Controller
     }
     public function processDay(Request $request)
     {
-        $recipientEmail = 'nethmavilhan@gmail.com';
 
         // ✅ Use selected date from frontend
         $processLogDate = $request->input('date') ?? now()->toDateString();
@@ -1350,14 +1359,15 @@ class SalesEntryController extends Controller
 
             \DB::commit();
 
-            // Send Email, after the response so the day process does not wait for the mail server
-            app()->terminating(function () use ($recipientEmail, $reportData) {
-                try {
-                    \Mail::to($recipientEmail)->send(new DayEndWeightReportMail($reportData));
-                } catch (\Throwable $e) {
-                    \Log::error("Mail Error: " . $e->getMessage());
-                }
-            });
+            // Day-end business report email (worked out now from the day's sales, sent after the response)
+            try {
+                $reportDay = optional($allSales->first())->Date
+                    ? \Carbon\Carbon::parse($allSales->first()->Date)->toDateString()
+                    : $processLogDate;
+                \App\Services\ReportMailer::dayEnd($allSales, $reportDay, $adjustments);
+            } catch (\Throwable $e) {
+                \Log::error("Day-end report email: " . $e->getMessage());
+            }
 
             return response()->json([
                 'success' => true,

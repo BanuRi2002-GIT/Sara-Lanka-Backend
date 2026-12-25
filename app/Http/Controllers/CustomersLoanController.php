@@ -82,7 +82,7 @@ class CustomersLoanController extends Controller
                 'description' => $loan->description,
                 'amount' => (float) $loan->amount, // Keep original sign for logic
                 'display_amount' => number_format(abs($loan->amount), 2), // Display absolute value
-                'customer_short_name' => $loan->customer_short_name ?? $loan->supplier_code,
+                'customer_short_name' => $loan->customer_short_name ?: ($loan->supplier_code ?: optional($loan->customer)->short_name),
                 'supplier_code' => $loan->supplier_code,
                 'bill_no' => $loan->bill_no,
                 'settling_way' => $loan->settling_way,

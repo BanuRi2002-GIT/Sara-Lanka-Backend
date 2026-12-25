@@ -395,6 +395,9 @@ public function generateFSeriesBill(): JsonResponse
             return response()->json(['new_bill_no' => $finalBillNo, 'token' => $token, 'print_token' => $token, 'sms' => 'pending_print']);
         }
 
+        // Supplier bill copy email (after the response)
+        \App\Services\ReportMailer::supplierBillCopy($finalBillNo, $validated['supplier_code'], (float) $validated['advance_amount']);
+
         // 5. SEND SMS VIA TEXT.LK - after the response, so the bill prints first.
         //    Skipped when there is no phone number or no Text.lk credentials in .env.
         if (empty($validated['telephone_no'])) {
@@ -437,6 +440,9 @@ public function confirmPrint(Request $request)
     }
 
     $validated = $pending['validated'];
+
+    // Supplier bill copy email (after the response)
+    \App\Services\ReportMailer::supplierBillCopy($pending['bill_no'], $validated['supplier_code'], (float) $validated['advance_amount']);
 
     if (empty($validated['telephone_no'])) {
         return response()->json(['sms' => 'skipped_no_phone']);

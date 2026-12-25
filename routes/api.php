@@ -175,6 +175,11 @@ Route::middleware('auth:sanctum')->group(function () {
     //Day Process
     Route::post('/sales/process-day', [SalesEntryController::class, 'processDay']);
 
+    // 📧 ඊමේල් recipients (day-end report, bill copies, printed-bill change alerts)
+    Route::get('/report-emails', [\App\Http\Controllers\ReportEmailController::class, 'index']);
+    Route::post('/report-emails', [\App\Http\Controllers\ReportEmailController::class, 'save']);
+    Route::post('/report-emails/test', [\App\Http\Controllers\ReportEmailController::class, 'test']);
+
     //loan section
     Route::get('/customers-loans/data', [CustomersLoanController::class, 'getInitialData']); // NEW: For Customers, GRN Codes
     Route::get('/customers-loans/index', [CustomersLoanController::class, 'index']); // Get today's loans
