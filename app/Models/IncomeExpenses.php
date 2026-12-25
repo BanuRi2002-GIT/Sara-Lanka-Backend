@@ -20,6 +20,8 @@ class IncomeExpenses extends Model
         'bank',
         'cheque_date',
         'customer_short_name',
+        'due_date',
+        'category',
         'supplier_code',
         'unique_code',
         'user_id',

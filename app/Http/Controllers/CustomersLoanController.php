@@ -92,6 +92,9 @@ class CustomersLoanController extends Controller
                 'grn_code' => $loan->grn_code ?? null,
                 'wasted_packs' => $loan->wasted_packs ?? null,
                 'wasted_weight' => $loan->wasted_weight ?? null,
+                'due_date' => $loan->due_date ?? null,
+                'category' => $loan->category ?? null,
+                'created_at' => $loan->created_at ? $loan->created_at->toIso8601String() : null,
             ];
         });
     }
@@ -172,6 +175,8 @@ class CustomersLoanController extends Controller
             'return_weight' => 'nullable|numeric',
             'return_packs' => 'nullable|numeric',
             'return_reason' => 'nullable|string|max:255',
+            'due_date' => 'nullable|date',
+            'category' => 'nullable|string|in:expense,other_payment,salary,income',
         ];
 
         $loanType = $request->input('loan_type');
@@ -260,6 +265,11 @@ class CustomersLoanController extends Controller
         $incomeExpense->supplier_code = $this->resolveFarmerCode($validated, $loanType);
         $incomeExpense->date = $settingDate;
         $incomeExpense->ip_address = $request->ip();
+        // ආදායම/වියදම dashboard: due date of a new customer loan, kind of an expense / income line
+        if (\Illuminate\Support\Facades\Schema::hasColumn('income_expenses', 'due_date')) {
+            $incomeExpense->due_date = $loanType === 'today' ? ($validated['due_date'] ?? null) : null;
+            $incomeExpense->category = in_array($loanType, ['ingoing', 'outgoing'], true) ? ($validated['category'] ?? null) : null;
+        }
 
         if ($loanType === 'ingoing') {
             $incomeExpense->amount = $validated['amount'];

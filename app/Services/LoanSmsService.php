@@ -243,6 +243,9 @@ class LoanSmsService
         if ($e->bill_no) {
             $lines[] = "බිල් අංකය: {$e->bill_no}";
         }
+        if ($isLoan && !empty($e->due_date)) {
+            $lines[] = 'ගෙවිය යුතු දිනය: ' . Carbon::parse($e->due_date)->toDateString();
+        }
         $lines[] = $this->balanceLine($balance);
         if ($balance > 0.004) {
             $lines[] = self::PAY_NOTE;
@@ -253,15 +256,38 @@ class LoanSmsService
     }
 
     /** Sinhala monthly loan balance SMS */
-    public function monthlyMessage(string $name, float $balance, Carbon $month): string
+    public function monthlyMessage(string $name, float $balance, Carbon $month, ?string $dueDate = null): string
     {
-        return implode("\n", [
+        $lines = [
             "හිතවත් {$name},",
             $month->year . ' ' . self::SI_MONTHS[$month->month] . ' මාසික ණය ප්‍රකාශය',
             $this->balanceLine($balance),
-            self::PAY_NOTE,
-            $this->footer(),
-        ]);
+        ];
+        if ($dueDate && $balance > 0.004) {
+            $lines[] = "ගෙවිය යුතු දිනය: {$dueDate}";
+        }
+        $lines[] = self::PAY_NOTE;
+        $lines[] = $this->footer();
+
+        return implode("\n", $lines);
+    }
+
+    /** Latest due date of a customer's new loans (අලුත් ණය), or null */
+    public function customerDueDate(string $customerId): ?string
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasColumn('income_expenses', 'due_date')) {
+            return null;
+        }
+        $c = Customer::find($customerId);
+        if (!$c) {
+            return null;
+        }
+        $due = IncomeExpenses::where('loan_type', 'today')
+            ->whereNotNull('due_date')
+            ->where(fn ($q) => $q->where('customer_id', $c->id)->orWhere('customer_short_name', $c->short_name))
+            ->max('due_date');
+
+        return $due ? Carbon::parse($due)->toDateString() : null;
     }
 
     /** text.lk message type: Sinhala / Tamil text must go as unicode */
@@ -485,7 +511,7 @@ class LoanSmsService
                     $result['skipped']++;
                     continue;
                 }
-                $text = $this->monthlyMessage($name, $balance, $month);
+                $text = $this->monthlyMessage($name, $balance, $month, $type === 'customer' ? $this->customerDueDate($key) : null);
                 [$ok, $resp] = $this->send($phone, $text);
                 $this->log([
                     'kind' => 'monthly', 'period' => $period, 'party_type' => $type, 'party_key' => $key,
