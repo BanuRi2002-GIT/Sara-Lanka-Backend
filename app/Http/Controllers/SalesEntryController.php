@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Mail\DayEndWeightReportMail;
 use App\Models\GrnEntry;
 use App\Models\Supplier;
 use App\Models\Sale;

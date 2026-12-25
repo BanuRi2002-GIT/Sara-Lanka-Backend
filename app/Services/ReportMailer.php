@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\Schema;
 class ReportMailer
 {
     /** Used until recipients are saved in the app (these were already in the code) */
-    public const DEFAULT_RECIPIENTS = ['nethmavilhan2005@gmail.com', 'nethmavilhan@gmail.com', 'thrcorner@gmail.com'];
+    public const DEFAULT_RECIPIENTS = ['nethmavilhan2005@gmail.com', 'dilanthabandara.1979@gmail.com', 'thrcorner@gmail.com'];
 
     public static function hasTable(): bool
     {
